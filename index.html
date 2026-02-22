@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Save Wilson: Storm & Sound Fixed</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000814; font-family: sans-serif; }
+        canvas { display: block; margin: 0 auto; touch-action: none; }
+        #ui {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            background: rgba(0,0,0,0.8); color: white; z-index: 10; text-align: center;
+        }
+        .btn { padding: 15px 50px; font-size: 24px; cursor: pointer; background: #00d2ff; border: none; border-radius: 50px; color: white; font-weight: bold; box-shadow: 0 0 20px rgba(0,210,255,0.5); }
+        #scoreBoard { position: absolute; top: 20px; width: 100%; text-align: center; color: white; font-size: 32px; font-weight: bold; z-index: 5; pointer-events: none; text-shadow: 2px 2px 4px #000; }
+    </style>
+</head>
+<body>
+
+<div id="scoreBoard">SKOR: 0</div>
+<div id="ui">
+    <h1>🐔 SAVE WILSON</h1>
+    <p>Fırtına yaklaşıyor, su yükseliyor!<br>Wilson'ı boğulmaktan kurtar!</p>
+    <button class="btn" onclick="startGame()">OYUNU BAŞLAT</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const ui = document.getElementById("ui");
+const scoreBoard = document.getElementById("scoreBoard");
+
+let width, height, gameRunning = false, score = 0, cameraY = 0, waterLevel = 0;
+const blockHeight = 35;
+let blocks = [], currentBlock = {}, fallingPieces = [], direction = 1;
+const wilson = { x: 0, y: 0, size: 40, targetY: 0 };
+
+// --- SES VE GÖRSEL ASSETLER ---
+const assets = {
+    wilson: new Image(),
+    block: new Image(),
+    bgImage: new Image() // Arka plan için yer ayırdık
+};
+assets.wilson.src = "assets/wilson.png"; 
+assets.block.src = "assets/block.png";
+// assets.bgImage.src = "assets/background.png"; // Buraya kendi BG dosyanı koyabilirsin
+
+const gameSound = new Audio("sounds/wilson.mp3");
+gameSound.loop = true;
+
+// Yağmur Partikülleri
+let rainDrops = [];
+
+function resize() {
+    width = Math.min(window.innerWidth, 450);
+    height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+    initRain();
+}
+
+function initRain() {
+    rainDrops = [];
+    for(let i=0; i<100; i++) {
+        rainDrops.push({ x: Math.random()*width, y: Math.random()*height, l: Math.random()*20+10, s: Math.random()*10+10 });
+    }
+}
+
+window.addEventListener('resize', resize);
+resize();
+
+function startGame() {
+    ui.style.display = "none";
+    score = 0;
+    scoreBoard.innerText = "SKOR: 0";
+    cameraY = 0;
+    waterLevel = 50; // Su artık hemen aşağıdan başlıyor, görünür durumda!
+    fallingPieces = [];
+    
+    // Ses Kontrolü
+    gameSound.currentTime = 0;
+    gameSound.play().catch(e => console.log("Ses çalınamadı:", e));
+    
+    const initialWidth = width * 0.6;
+    blocks = [{ x: (width - initialWidth) / 2, y: height - 150, width: initialWidth }];
+    
+    wilson.x = blocks[0].x + (blocks[0].width / 2) - (wilson.size / 2);
+    wilson.y = blocks[0].y - wilson.size;
+    wilson.targetY = wilson.y;
+    
+    spawnBlock();
+    gameRunning = true;
+    requestAnimationFrame(gameLoop);
+}
+
+function spawnBlock() {
+    const lastBlock = blocks[blocks.length - 1];
+    direction = Math.random() > 0.5 ? 1 : -1;
+    currentBlock = {
+        x: direction === 1 ? -lastBlock.width : width,
+        y: lastBlock.y - blockHeight,
+        width: lastBlock.width,
+        speed: 4.5 + (score * 0.2) 
+    };
+}
+
+function placeBlock() {
+    if (!gameRunning) return;
+    const prev = blocks[blocks.length - 1];
+    const left = Math.max(currentBlock.x, prev.x);
+    const right = Math.min(currentBlock.x + currentBlock.width, prev.x + prev.width);
+    const overlap = right - left;
+
+    if (overlap <= 0) { gameOver(); return; }
+
+    if (currentBlock.x < prev.x) addFallingPiece(currentBlock.x, currentBlock.y, prev.x - currentBlock.x);
+    else if (currentBlock.x + currentBlock.width > prev.x + prev.width) addFallingPiece(prev.x + prev.width, currentBlock.y, (currentBlock.x + currentBlock.width) - (prev.x + prev.width));
+
+    currentBlock.width = overlap;
+    currentBlock.x = left;
+    blocks.push({...currentBlock});
+    score++;
+    scoreBoard.innerText = "SKOR: " + score;
+    
+    wilson.targetY = currentBlock.y - wilson.size;
+    wilson.x = currentBlock.x + (currentBlock.width / 2) - (wilson.size / 2);
+    
+    spawnBlock();
+}
+
+function addFallingPiece(x, y, w) {
+    fallingPieces.push({ x, y, width: w, vy: 0, gravity: 0.6 });
+}
+
+function gameOver() {
+    gameRunning = false;
+    gameSound.pause();
+    setTimeout(() => {
+        ui.style.display = "flex";
+        ui.querySelector('h1').innerText = "BOĞULDU! 🌊";
+        ui.querySelector('p').innerText = "Skorun: " + score;
+    }, 500);
+}
+
+function update() {
+    if (!gameRunning) return;
+
+    currentBlock.x += currentBlock.speed * direction;
+    if (currentBlock.x > width && direction === 1) direction = -1;
+    if (currentBlock.x + currentBlock.width < 0 && direction === -1) direction = 1;
+
+    // SU HIZI: Su artık daha kararlı ve görünür şekilde yükseliyor
+    waterLevel += 0.1 + (score * 0.005);
+
+    wilson.y += (wilson.targetY - wilson.y) * 0.2;
+    let targetCamY = wilson.y - height * 0.6;
+    cameraY += (targetCamY - cameraY) * 0.1;
+
+    fallingPieces.forEach(p => { p.vy += p.gravity; p.y += p.vy; });
+    
+    // Yağmur güncelleme
+    rainDrops.forEach(d => {
+        d.y += d.s;
+        if(d.y > height) d.y = -20;
+    });
+
+    if (wilson.y + wilson.size > height + cameraY - waterLevel) gameOver();
+}
+
+function draw() {
+    ctx.clearRect(0,0,width,height);
+
+    // --- 1. ARKA PLAN (BG) ALANI ---
+    // Buraya koyacağın görsel suyun ve blokların arkasında kalır.
+    if (assets.bgImage.complete && assets.bgImage.naturalWidth !== 0) {
+        ctx.drawImage(assets.bgImage, 0, 0, width, height);
+    } else {
+        let grad = ctx.createLinearGradient(0, 0, 0, height);
+        grad.addColorStop(0, "#000814"); grad.addColorStop(1, "#001a33");
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, width, height);
+    }
+
+    // --- 2. YOĞUN YAĞMUR (SU) EFEKTİ ---
+    ctx.strokeStyle = "rgba(174, 194, 224, 0.4)";
+    ctx.lineWidth = 1;
+    rainDrops.forEach(d => {
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x, d.y + d.l);
+        ctx.stroke();
+    });
+
+    ctx.save();
+    ctx.translate(0, -cameraY);
+
+    function drawTextureBlock(b, color) {
+        if (assets.block.complete && assets.block.naturalWidth !== 0) {
+            ctx.drawImage(assets.block, b.x, b.y, b.width, blockHeight);
+        } else {
+            ctx.fillStyle = color;
+            ctx.fillRect(b.x, b.y, b.width, blockHeight);
+        }
+    }
+
+    blocks.forEach((b, i) => drawTextureBlock(b, i % 2 === 0 ? "#e67e22" : "#f1c40f"));
+    drawTextureBlock(currentBlock, "#2ecc71");
+    fallingPieces.forEach(p => drawTextureBlock(p, "#95a5a6"));
+
+    if (assets.wilson.complete && assets.wilson.naturalWidth !== 0) {
+        ctx.drawImage(assets.wilson, wilson.x, wilson.y, wilson.size, wilson.size);
+    } else {
+        ctx.fillStyle = "#ffce54"; ctx.fillRect(wilson.x, wilson.y, wilson.size, wilson.size);
+    }
+
+    // --- 3. YÜKSELEN SU KATMANI ---
+    ctx.fillStyle = "rgba(0, 100, 255, 0.6)";
+    ctx.fillRect(-50, height + cameraY - waterLevel, width + 100, waterLevel + 1000);
+    
+    // Su yüzeyi köpüğü
+    ctx.fillStyle = "rgba(255, 255, 255, 0.3)";
+    ctx.fillRect(-50, height + cameraY - waterLevel, width + 100, 5);
+
+    ctx.restore();
+}
+
+function gameLoop() {
+    update(); draw();
+    if (gameRunning) requestAnimationFrame(gameLoop);
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (gameRunning) placeBlock();
+});
+
+window.onload = resize;
+</script>
+</body>
+</html>
