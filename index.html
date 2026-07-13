@@ -3,25 +3,44 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Save Wilson: Storm & Sound Fixed</title>
+    <title>Save Wilson: Storm & Sound Enhanced</title>
     <style>
-        body { margin: 0; overflow: hidden; background: #000814; font-family: sans-serif; }
+        body { margin: 0; overflow: hidden; background: #000814; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; user-select: none; }
         canvas { display: block; margin: 0 auto; touch-action: none; }
         #ui {
             position: absolute; top: 0; left: 0; width: 100%; height: 100%;
             display: flex; flex-direction: column; justify-content: center; align-items: center;
-            background: rgba(0,0,0,0.8); color: white; z-index: 10; text-align: center;
+            background: rgba(0, 8, 20, 0.85); color: white; z-index: 10; text-align: center;
+            transition: all 0.3s ease;
         }
-        .btn { padding: 15px 50px; font-size: 24px; cursor: pointer; background: #00d2ff; border: none; border-radius: 50px; color: white; font-weight: bold; box-shadow: 0 0 20px rgba(0,210,255,0.5); }
-        #scoreBoard { position: absolute; top: 20px; width: 100%; text-align: center; color: white; font-size: 32px; font-weight: bold; z-index: 5; pointer-events: none; text-shadow: 2px 2px 4px #000; }
+        h1 { font-size: 38px; margin-bottom: 10px; text-shadow: 0 0 15px rgba(0,210,255,0.6); }
+        p { font-size: 16px; color: #a0aec0; line-height: 1.5; margin-bottom: 30px; }
+        .btn { 
+            padding: 15px 50px; font-size: 20px; cursor: pointer; 
+            background: linear-gradient(135deg, #00d2ff 0%, #0066ff 100%); 
+            border: none; border-radius: 50px; color: white; font-weight: bold; 
+            box-shadow: 0 5px 25px rgba(0,102,255,0.4); transform: translateY(0); transition: all 0.2s;
+        }
+        .btn:active { transform: translateY(2px); box-shadow: 0 2px 10px rgba(0,102,255,0.4); }
+        #scoreBoard { 
+            position: absolute; top: 20px; width: 100%; text-align: center; 
+            color: white; font-size: 28px; font-weight: 800; z-index: 5; 
+            pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+            display: flex; flex-direction: column; align-items: center;
+        }
+        #comboText { font-size: 18px; color: #ffce54; margin-top: 5px; opacity: 0; transition: opacity 0.2s; }
     </style>
 </head>
 <body>
 
-<div id="scoreBoard">SKOR: 0</div>
+<div id="scoreBoard">
+    <div id="scoreText">SKOR: 0</div>
+    <div id="comboText">COMBO x0</div>
+</div>
+
 <div id="ui">
-    <h1>🐔 SAVE WILSON</h1>
-    <p>Fırtına yaklaşıyor, su yükseliyor!<br>Wilson'ı boğulmaktan kurtar!</p>
+    <h1 id="uiTitle">🐔 SAVE WILSON</h1>
+    <p id="uiDesc">Fırtına yaklaşıyor, su yükseliyor!<br>Wilson'ı boğulmaktan kurtar!</p>
     <button class="btn" onclick="startGame()">OYUNU BAŞLAT</button>
 </div>
 
@@ -32,26 +51,45 @@ const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 const ui = document.getElementById("ui");
 const scoreBoard = document.getElementById("scoreBoard");
+const scoreText = document.getElementById("scoreText");
+const comboText = document.getElementById("comboText");
 
 let width, height, gameRunning = false, score = 0, cameraY = 0, waterLevel = 0;
 const blockHeight = 35;
 let blocks = [], currentBlock = {}, fallingPieces = [], direction = 1;
-const wilson = { x: 0, y: 0, size: 40, targetY: 0 };
 
-// --- SES VE GÖRSEL ASSETLER ---
+// Geliştirilmiş Wilson Nesnesi
+const wilson = { 
+    x: 0, 
+    y: 0, 
+    size: 40, 
+    targetY: 0, 
+    jumpOffset: 0, 
+    jumpVelocity: 0 
+};
+
+// Ekran Sallanma (Juice) Değişkenleri
+let shakeTime = 0;
+let shakeIntensity = 0;
+
+// Dalga efekti için zaman sayacı
+let waveTime = 0;
+
+// Combo sistemi
+let combo = 0;
+let perfectFeedback = { text: "", opacity: 0, x: 0, y: 0 };
+
 const assets = {
     wilson: new Image(),
     block: new Image(),
-    bgImage: new Image() // Arka plan için yer ayırdık
+    bgImage: new Image()
 };
 assets.wilson.src = "assets/wilson.png"; 
 assets.block.src = "assets/block.png";
-// assets.bgImage.src = "assets/background.png"; // Buraya kendi BG dosyanı koyabilirsin
 
 const gameSound = new Audio("sounds/wilson.mp3");
 gameSound.loop = true;
 
-// Yağmur Partikülleri
 let rainDrops = [];
 
 function resize() {
@@ -64,32 +102,46 @@ function resize() {
 
 function initRain() {
     rainDrops = [];
-    for(let i=0; i<100; i++) {
-        rainDrops.push({ x: Math.random()*width, y: Math.random()*height, l: Math.random()*20+10, s: Math.random()*10+10 });
+    for(let i=0; i<80; i++) {
+        rainDrops.push({ 
+            x: Math.random() * width, 
+            y: Math.random() * height, 
+            l: Math.random() * 15 + 10, 
+            s: Math.random() * 12 + 12 
+        });
     }
 }
 
 window.addEventListener('resize', resize);
 resize();
 
+function triggerShake(intensity, duration) {
+    shakeIntensity = intensity;
+    shakeTime = duration;
+}
+
 function startGame() {
     ui.style.display = "none";
     score = 0;
-    scoreBoard.innerText = "SKOR: 0";
+    combo = 0;
+    comboText.style.opacity = "0";
+    scoreText.innerText = "SKOR: 0";
     cameraY = 0;
-    waterLevel = 50; // Su artık hemen aşağıdan başlıyor, görünür durumda!
+    waterLevel = 60; 
     fallingPieces = [];
+    perfectFeedback.opacity = 0;
     
-    // Ses Kontrolü
     gameSound.currentTime = 0;
-    gameSound.play().catch(e => console.log("Ses çalınamadı:", e));
+    gameSound.play().catch(e => console.log("Ses oynatılamadı."));
     
-    const initialWidth = width * 0.6;
+    const initialWidth = width * 0.55;
     blocks = [{ x: (width - initialWidth) / 2, y: height - 150, width: initialWidth }];
     
     wilson.x = blocks[0].x + (blocks[0].width / 2) - (wilson.size / 2);
     wilson.y = blocks[0].y - wilson.size;
     wilson.targetY = wilson.y;
+    wilson.jumpOffset = 0;
+    wilson.jumpVelocity = 0;
     
     spawnBlock();
     gameRunning = true;
@@ -103,7 +155,7 @@ function spawnBlock() {
         x: direction === 1 ? -lastBlock.width : width,
         y: lastBlock.y - blockHeight,
         width: lastBlock.width,
-        speed: 4.5 + (score * 0.2) 
+        speed: 4.0 + (score * 0.25) 
     };
 }
 
@@ -114,16 +166,55 @@ function placeBlock() {
     const right = Math.min(currentBlock.x + currentBlock.width, prev.x + prev.width);
     const overlap = right - left;
 
-    if (overlap <= 0) { gameOver(); return; }
+    // Hata payı (Kusursuz yerleştirme toleransı)
+    const tolerance = 8; 
+    const isPerfect = Math.abs(currentBlock.x - prev.x) < tolerance;
 
-    if (currentBlock.x < prev.x) addFallingPiece(currentBlock.x, currentBlock.y, prev.x - currentBlock.x);
-    else if (currentBlock.x + currentBlock.width > prev.x + prev.width) addFallingPiece(prev.x + prev.width, currentBlock.y, (currentBlock.x + currentBlock.width) - (prev.x + prev.width));
+    if (overlap <= 0) { 
+        triggerShake(15, 20);
+        gameOver(); 
+        return; 
+    }
 
-    currentBlock.width = overlap;
-    currentBlock.x = left;
+    if (isPerfect) {
+        // Tam oturduysa bloğu hizala ve combo ödülü ver
+        currentBlock.x = prev.x;
+        currentBlock.width = prev.width;
+        combo++;
+        if (combo >= 3) {
+            comboText.innerText = `COMBO x${combo} 🔥`;
+            comboText.style.opacity = "1";
+        }
+        // Wilson sevinç zıplaması yapsın
+        wilson.jumpVelocity = -8;
+        
+        // Ekranda yazı çıksın
+        perfectFeedback = {
+            text: "MÜKEMMEL!",
+            opacity: 1,
+            x: currentBlock.x + currentBlock.width / 2,
+            y: currentBlock.y - 20
+        };
+        triggerShake(4, 8);
+    } else {
+        // Mükemmel değilse combo sıfırlanır ve parça düşer
+        combo = 0;
+        comboText.style.opacity = "0";
+
+        if (currentBlock.x < prev.x) {
+            addFallingPiece(currentBlock.x, currentBlock.y, prev.x - currentBlock.x);
+        } else if (currentBlock.x + currentBlock.width > prev.x + prev.width) {
+            addFallingPiece(prev.x + prev.width, currentBlock.y, (currentBlock.x + currentBlock.width) - (prev.x + prev.width));
+        }
+        
+        currentBlock.width = overlap;
+        currentBlock.x = left;
+        triggerShake(8, 12);
+    }
+
     blocks.push({...currentBlock});
     score++;
-    scoreBoard.innerText = "SKOR: " + score;
+    scoreText.innerText = "SKOR: " + score;
     
     wilson.targetY = currentBlock.y - wilson.size;
     wilson.x = currentBlock.x + (currentBlock.width / 2) - (wilson.size / 2);
@@ -132,7 +223,7 @@ function placeBlock() {
 }
 
 function addFallingPiece(x, y, w) {
-    fallingPieces.push({ x, y, width: w, vy: 0, gravity: 0.6 });
+    fallingPieces.push({ x, y, width: w, vy: 0, gravity: 0.7 });
 }
 
 function gameOver() {
@@ -140,9 +231,9 @@ function gameOver() {
     gameSound.pause();
     setTimeout(() => {
         ui.style.display = "flex";
-        ui.querySelector('h1').innerText = "BOĞULDU! 🌊";
-        ui.querySelector('p').innerText = "Skorun: " + score;
-    }, 500);
+        document.getElementById("uiTitle").innerText = "🌊 WILSON BOĞULDU!";
+        document.getElementById("uiDesc").innerHTML = `Fırtına Wilson'ı yuttu.<br><b>Ulaşılan Skor: ${score}</b>`;
+    }, 400);
 }
 
 function update() {
@@ -152,78 +243,141 @@ function update() {
     if (currentBlock.x > width && direction === 1) direction = -1;
     if (currentBlock.x + currentBlock.width < 0 && direction === -1) direction = 1;
 
-    // SU HIZI: Su artık daha kararlı ve görünür şekilde yükseliyor
-    waterLevel += 0.1 + (score * 0.005);
+    // Zorlaşan su yükselmesi dengesi
+    waterLevel += 0.12 + (score * 0.006);
 
+    // Wilson'ın yumuşak dikey takibi ve zıplama mekaniği
+    if (wilson.jumpVelocity !== 0 || wilson.jumpOffset < 0) {
+        wilson.jumpVelocity += 0.5; // yerçekimi etkisi
+        wilson.jumpOffset += wilson.jumpVelocity;
+        if (wilson.jumpOffset >= 0) {
+            wilson.jumpOffset = 0;
+            wilson.jumpVelocity = 0;
+        }
+    }
     wilson.y += (wilson.targetY - wilson.y) * 0.2;
-    let targetCamY = wilson.y - height * 0.6;
+    
+    let targetCamY = (wilson.y + wilson.jumpOffset) - height * 0.6;
     cameraY += (targetCamY - cameraY) * 0.1;
 
     fallingPieces.forEach(p => { p.vy += p.gravity; p.y += p.vy; });
+    fallingPieces = fallingPieces.filter(p => p.y < height + cameraY + 100);
     
-    // Yağmur güncelleme
+    // Yağmur
     rainDrops.forEach(d => {
         d.y += d.s;
-        if(d.y > height) d.y = -20;
+        if(d.y > height) { d.y = -20; d.x = Math.random() * width; }
     });
 
+    // Mükemmel bildirimi sönümleme
+    if (perfectFeedback.opacity > 0) perfectFeedback.opacity -= 0.03;
+
+    // Ölüm kontrolü
     if (wilson.y + wilson.size > height + cameraY - waterLevel) gameOver();
+
+    // Zamanlayıcılar
+    waveTime += 0.05;
+    if (shakeTime > 0) shakeTime--;
 }
 
 function draw() {
     ctx.clearRect(0,0,width,height);
 
-    // --- 1. ARKA PLAN (BG) ALANI ---
-    // Buraya koyacağın görsel suyun ve blokların arkasında kalır.
+    ctx.save();
+    // EKRAN SALLANMA (JUICE) UYGULAMASI
+    if (shakeTime > 0) {
+        let dx = (Math.random() - 0.5) * shakeIntensity;
+        let dy = (Math.random() - 0.5) * shakeIntensity;
+        ctx.translate(dx, dy);
+    }
+
+    // Arka Plan Çizimi
     if (assets.bgImage.complete && assets.bgImage.naturalWidth !== 0) {
         ctx.drawImage(assets.bgImage, 0, 0, width, height);
     } else {
         let grad = ctx.createLinearGradient(0, 0, 0, height);
-        grad.addColorStop(0, "#000814"); grad.addColorStop(1, "#001a33");
+        grad.addColorStop(0, "#000814"); grad.addColorStop(1, "#051e3e");
         ctx.fillStyle = grad; ctx.fillRect(0, 0, width, height);
     }
 
-    // --- 2. YOĞUN YAĞMUR (SU) EFEKTİ ---
-    ctx.strokeStyle = "rgba(174, 194, 224, 0.4)";
-    ctx.lineWidth = 1;
+    // Yağmur Çizimi
+    ctx.strokeStyle = "rgba(174, 194, 224, 0.25)";
+    ctx.lineWidth = 1.5;
     rainDrops.forEach(d => {
-        ctx.beginPath();
-        ctx.moveTo(d.x, d.y);
-        ctx.lineTo(d.x, d.y + d.l);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 1, d.y + d.l); ctx.stroke();
     });
 
+    // Kamera Translizasyonu (Dünya Alanı)
     ctx.save();
     ctx.translate(0, -cameraY);
 
-    function drawTextureBlock(b, color) {
+    // Blok Çizim Fonksiyonu
+    function drawTextureBlock(b, colorA, colorB) {
         if (assets.block.complete && assets.block.naturalWidth !== 0) {
             ctx.drawImage(assets.block, b.x, b.y, b.width, blockHeight);
         } else {
-            ctx.fillStyle = color;
+            let blockGrad = ctx.createLinearGradient(b.x, b.y, b.x, b.y + blockHeight);
+            blockGrad.addColorStop(0, colorA); blockGrad.addColorStop(1, colorB);
+            ctx.fillStyle = blockGrad;
             ctx.fillRect(b.x, b.y, b.width, blockHeight);
+            ctx.strokeStyle = "rgba(255,255,255,0.1)";
+            ctx.strokeRect(b.x, b.y, b.width, blockHeight);
         }
     }
 
-    blocks.forEach((b, i) => drawTextureBlock(b, i % 2 === 0 ? "#e67e22" : "#f1c40f"));
-    drawTextureBlock(currentBlock, "#2ecc71");
-    fallingPieces.forEach(p => drawTextureBlock(p, "#95a5a6"));
+    // Blokları, düşen parçaları çiz
+    blocks.forEach((b, i) => drawTextureBlock(b, i % 2 === 0 ? "#e67e22" : "#d35400"));
+    drawTextureBlock(currentBlock, "#00d2ff", "#0066ff");
+    fallingPieces.forEach(p => drawTextureBlock(p, "#7f8c8d", "#95a5a6"));
 
+    // Wilson Çizimi (Görsel yoksa yedek Emoji Tavuk çizer)
+    let currentWilsonY = wilson.y + wilson.jumpOffset;
     if (assets.wilson.complete && assets.wilson.naturalWidth !== 0) {
-        ctx.drawImage(assets.wilson, wilson.x, wilson.y, wilson.size, wilson.size);
+        ctx.drawImage(assets.wilson, wilson.x, currentWilsonY, wilson.size, wilson.size);
     } else {
-        ctx.fillStyle = "#ffce54"; ctx.fillRect(wilson.x, wilson.y, wilson.size, wilson.size);
+        ctx.font = `${wilson.size}px sans-serif`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText("🐔", wilson.x, currentWilsonY);
     }
 
-    // --- 3. YÜKSELEN SU KATMANI ---
-    ctx.fillStyle = "rgba(0, 100, 255, 0.6)";
-    ctx.fillRect(-50, height + cameraY - waterLevel, width + 100, waterLevel + 1000);
-    
-    // Su yüzeyi köpüğü
-    ctx.fillStyle = "rgba(255, 255, 255, 0.3)";
-    ctx.fillRect(-50, height + cameraY - waterLevel, width + 100, 5);
+    // Mükemmel Yazısı Efekti
+    if (perfectFeedback.opacity > 0) {
+        ctx.fillStyle = `rgba(255, 206, 84, ${perfectFeedback.opacity})`;
+        ctx.font = "bold 16px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(perfectFeedback.text, perfectFeedback.x, perfectFeedback.y);
+    }
 
-    ctx.restore();
+    // DİNAMİK DALGALI SU YÜZEYİ ÇİZİMİ
+    let waterTopY = height + cameraY - waterLevel;
+    ctx.fillStyle = "rgba(0, 90, 220, 0.65)";
+    
+    ctx.beginPath();
+    ctx.moveTo(-10, waterTopY);
+    // Su yüzeyine dalga formu vermek için sinüs eğrisi
+    for (let x = 0; x <= width + 20; x += 15) {
+        let waveY = Math.sin(x * 0.05 + waveTime) * 6;
+        ctx.lineTo(x, waterTopY + waveY);
+    }
+    ctx.lineTo(width + 10, height + cameraY + 1000);
+    ctx.lineTo(-10, height + cameraY + 1000);
+    ctx.closePath();
+    ctx.fill();
+    
+    // Köpüklü su yüzeyi çizgisi
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-10, waterTopY);
+    for (let x = 0; x <= width + 20; x += 15) {
+        let waveY = Math.sin(x * 0.05 + waveTime) * 6;
+        ctx.lineTo(x, waterTopY + waveY);
+    }
+    ctx.stroke();
+
+    ctx.restore(); // Kamera pop
+    ctx.restore(); // Shake pop
 }
 
 function gameLoop() {
