@@ -3,43 +3,48 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Save Wilson: 2.5D Isometric Storm</title>
+    <title>Save Wilson: Truly Infinite 2.5D</title>
     <style>
-        body { margin: 0; overflow: hidden; background: #010b19; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; user-select: none; }
+        body { margin: 0; overflow: hidden; background: #020916; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; user-select: none; }
         canvas { display: block; margin: 0 auto; touch-action: none; }
         #ui {
             position: absolute; top: 0; left: 0; width: 100%; height: 100%;
             display: flex; flex-direction: column; justify-content: center; align-items: center;
-            background: rgba(1, 11, 25, 0.88); color: white; z-index: 10; text-align: center;
+            background: rgba(2, 9, 22, 0.9); color: white; z-index: 10; text-align: center;
         }
-        h1 { font-size: 38px; margin-bottom: 10px; text-shadow: 0 0 15px rgba(0,210,255,0.6); }
-        p { font-size: 16px; color: #a0aec0; line-height: 1.5; margin-bottom: 30px; }
+        h1 { font-size: 36px; margin-bottom: 5px; text-shadow: 0 0 15px rgba(0,210,255,0.6); }
+        p { font-size: 15px; color: #a0aec0; line-height: 1.5; margin-bottom: 25px; }
         .btn { 
             padding: 15px 50px; font-size: 20px; cursor: pointer; 
             background: linear-gradient(135deg, #00d2ff 0%, #0066ff 100%); 
             border: none; border-radius: 50px; color: white; font-weight: bold; 
             box-shadow: 0 5px 25px rgba(0,102,255,0.4); transform: translateY(0); transition: all 0.2s;
         }
-        .btn:active { transform: translateY(2px); box-shadow: 0 2px 10px rgba(0,102,255,0.4); }
+        .btn:active { transform: translateY(2px); }
         #scoreBoard { 
             position: absolute; top: 20px; width: 100%; text-align: center; 
-            color: white; font-size: 28px; font-weight: 800; z-index: 5; 
+            color: white; font-size: 26px; font-weight: 800; z-index: 5; 
             pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,0.8);
             display: flex; flex-direction: column; align-items: center;
         }
-        #comboText { font-size: 18px; color: #ffce54; margin-top: 5px; opacity: 0; transition: opacity 0.2s; }
+        .sub-stats { font-size: 16px; margin-top: 5px; font-weight: 600; }
+        #comboText { color: #ffce54; display: inline-block; margin-right: 15px; opacity: 0; transition: opacity 0.2s; }
+        #coinText { color: #ffd700; display: inline-block; }
     </style>
 </head>
 <body>
 
 <div id="scoreBoard">
     <div id="scoreText">SKOR: 0</div>
-    <div id="comboText">COMBO x0</div>
+    <div class="sub-stats">
+        <span id="comboText">COMBO x0 🔥</span>
+        <span id="coinText">🪙 ALTIN: 0</span>
+    </div>
 </div>
 
 <div id="ui">
-    <h1 id="uiTitle">🐔 SAVE WILSON 2.5D</h1>
-    <p id="uiDesc">Fırtına yaklaşıyor, su yükseliyor!<br>Wilson'ı 2.5D blokların üstünde yukarılara taşı!</p>
+    <h1 id="uiTitle">🐔 SAVE WILSON: TRULY INFINITE</h1>
+    <p id="uiDesc">Su artık seni hileyle boğamaz, her şey senin yeteneğine bağlı!<br><b>YENİ:</b> Havadayken dokunarak ÇİFT ZIPLAMA yap ve altınları topla!</p>
     <button class="btn" onclick="startGame()">OYUNU BAŞLAT</button>
 </div>
 
@@ -51,40 +56,46 @@ const ctx = canvas.getContext("2d");
 const ui = document.getElementById("ui");
 const scoreText = document.getElementById("scoreText");
 const comboText = document.getElementById("comboText");
+const coinText = document.getElementById("coinText");
 
-let width, height, gameRunning = false, score = 0, cameraY = 0, waterLevel = 0;
+let width, height, gameRunning = false, score = 0, coins = 0, cameraY = 0, waterLevel = 0;
 const blockHeight = 35;
-const depth3D = 18; // 2.5D Derinlik Boyutu (Blokların üst ve yan kalınlığı)
+const depth3D = 18; // 2.5D derinlik kalınlığı
 
 let blocks = [], currentBlock = {}, fallingPieces = [], direction = 1;
+let gameCoins = []; // Ekrandaki altınlar
 
-// Geliştirilmiş Wilson Nesnesi
+// Geliştirilmiş Wilson Nesnesi (Çift zıplama eklendi)
 const wilson = { 
     x: 0, 
     y: 0, 
     size: 40, 
     targetY: 0, 
     jumpOffset: 0, 
-    jumpVelocity: 0 
+    jumpVelocity: 0,
+    canDoubleJump: false 
 };
 
-// Juice Değişkenleri
+// Juice ve Efektler
 let shakeTime = 0;
 let shakeIntensity = 0;
 let waveTime = 0;
 let combo = 0;
 let perfectFeedback = { text: "", opacity: 0, x: 0, y: 0 };
+let rainDrops = [];
 
+// Orijinal Görsel Assetlerin Geri Getirilmesi
 const assets = {
     wilson: new Image(),
+    block: new Image(),
     bgImage: new Image()
 };
 assets.wilson.src = "assets/wilson.png"; 
+assets.block.src = "assets/block.png";
+// assets.bgImage.src = "assets/background.png"; // İstersen aktifleştirebilirsin
 
 const gameSound = new Audio("sounds/wilson.mp3");
 gameSound.loop = true;
-
-let rainDrops = [];
 
 function resize() {
     width = Math.min(window.innerWidth, 450);
@@ -96,13 +107,8 @@ function resize() {
 
 function initRain() {
     rainDrops = [];
-    for(let i=0; i<80; i++) {
-        rainDrops.push({ 
-            x: Math.random() * width, 
-            y: Math.random() * height, 
-            l: Math.random() * 15 + 10, 
-            s: Math.random() * 12 + 12 
-        });
+    for(let i=0; i<60; i++) {
+        rainDrops.push({ x: Math.random() * width, y: Math.random() * height, l: Math.random() * 12 + 8, s: Math.random() * 10 + 10 });
     }
 }
 
@@ -117,29 +123,32 @@ function triggerShake(intensity, duration) {
 function startGame() {
     ui.style.display = "none";
     score = 0;
+    coins = 0;
     combo = 0;
     comboText.style.opacity = "0";
     scoreText.innerText = "SKOR: 0";
+    coinText.innerText = "🪙 ALTIN: 0";
     
-    // Su artık Wilson'a çok uzak başlamıyor, adil bir seviyede dengelendi
-    waterLevel = 100; 
     fallingPieces = [];
+    gameCoins = [];
     perfectFeedback.opacity = 0;
     
     gameSound.currentTime = 0;
     gameSound.play().catch(e => console.log("Ses çalınamadı."));
     
     const initialWidth = width * 0.55;
-    // Blokların y eksenini 2.5D izdüşüme göre ayarladık
     blocks = [{ x: (width - initialWidth) / 2, y: height - 180, width: initialWidth }];
+    
+    // Su seviyesinin başlangıcı (Wilson'ın altına göre dinamik)
+    waterLevel = height - 100; 
     
     wilson.x = blocks[0].x + (blocks[0].width / 2) - (wilson.size / 2);
     wilson.y = blocks[0].y - wilson.size;
     wilson.targetY = wilson.y;
     wilson.jumpOffset = 0;
     wilson.jumpVelocity = 0;
+    wilson.canDoubleJump = true;
     
-    // Başlangıçta kamerayı ilk bloğa sabitle ki zıplamasın
     cameraY = wilson.y - height * 0.65;
     
     spawnBlock();
@@ -151,8 +160,8 @@ function spawnBlock() {
     const lastBlock = blocks[blocks.length - 1];
     direction = Math.random() > 0.5 ? 1 : -1;
     
-    // Hız artış tavanı (cap) koyduk, böylece oyun 20+ skordan sonra imkansız hale gelmiyor
-    let currentSpeed = 4.0 + Math.min(score * 0.2, 5.5); 
+    // Hız dengelendi, 15 skordan sonra zorluk sabit kalır, imkansızlaşmaz!
+    let currentSpeed = 3.5 + Math.min(score * 0.15, 4.0); 
     
     currentBlock = {
         x: direction === 1 ? -lastBlock.width : width,
@@ -160,16 +169,46 @@ function spawnBlock() {
         width: lastBlock.width,
         speed: currentSpeed
     };
+
+    // YENİ ÖZELLİK: %40 ihtimalle yeni bloğun üstünde altın belirsin
+    if (Math.random() < 0.4) {
+        gameCoins.push({
+            x: currentBlock.x + (currentBlock.width / 2),
+            y: currentBlock.y - 15,
+            collected: false,
+            pulse: 0
+        });
+    }
+}
+
+function handleInteraction() {
+    if (!gameRunning) return;
+
+    // Eğer Wilson havadaysa ve henüz çift zıplama hakkını kullanmadıysa: DOUBLE JUMP!
+    if (wilson.jumpOffset < -10 && wilson.canDoubleJump) {
+        wilson.jumpVelocity = -7; 
+        wilson.canDoubleJump = false; // Hakkı tüket
+        perfectFeedback = {
+            text: "ÇİFT ZIPLAMA!",
+            opacity: 1,
+            x: wilson.x + wilson.size / 2,
+            y: wilson.y + wilson.jumpOffset - 15
+        };
+        triggerShake(3, 6);
+        return; // Bloğu yerleştirme, sadece zıpla
+    }
+
+    // Normal durumda bloğu yerleştirir
+    placeBlock();
 }
 
 function placeBlock() {
-    if (!gameRunning) return;
     const prev = blocks[blocks.length - 1];
     const left = Math.max(currentBlock.x, prev.x);
     const right = Math.min(currentBlock.x + currentBlock.width, prev.x + prev.width);
     const overlap = right - left;
 
-    const tolerance = 9; 
+    const tolerance = 10; 
     const isPerfect = Math.abs(currentBlock.x - prev.x) < tolerance;
 
     if (overlap <= 0) { 
@@ -182,11 +221,12 @@ function placeBlock() {
         currentBlock.x = prev.x;
         currentBlock.width = prev.width;
         combo++;
-        if (combo >= 3) {
+        if (combo >= 2) {
             comboText.innerText = `COMBO x${combo} 🔥`;
             comboText.style.opacity = "1";
         }
-        wilson.jumpVelocity = -7; // Kusursuz yerleştirmede Wilson zıplar
+        wilson.jumpVelocity = -8; // Mükemmel yerleştirmede zıplar
+        wilson.canDoubleJump = true; // Zıplayınca hakkı yenilenir
         
         perfectFeedback = {
             text: "MÜKEMMEL!",
@@ -210,6 +250,13 @@ function placeBlock() {
         triggerShake(8, 12);
     }
 
+    // Hareketli bloğun üstündeki altını yerleştiği yere sabitle
+    gameCoins.forEach(c => {
+        if (!c.collected && c.y === currentBlock.y - 15) {
+            c.x = currentBlock.x + (currentBlock.width / 2);
+        }
+    });
+
     blocks.push({...currentBlock});
     score++;
     scoreText.innerText = "SKOR: " + score;
@@ -230,7 +277,7 @@ function gameOver() {
     setTimeout(() => {
         ui.style.display = "flex";
         document.getElementById("uiTitle").innerText = "🌊 WILSON BOĞULDU!";
-        document.getElementById("uiDesc").innerHTML = `Fırtına Wilson'ı yuttu.<br><b>Ulaşılan Skor: ${score}</b>`;
+        document.getElementById("uiDesc").innerHTML = `Fırtına galip geldi.<br><b>Skor: ${score} | Toplanan Altın: ${coins}</b>`;
     }, 400);
 }
 
@@ -241,38 +288,57 @@ function update() {
     if (currentBlock.x > width && direction === 1) direction = -1;
     if (currentBlock.x + currentBlock.width < 0 && direction === -1) direction = 1;
 
-    // Su yükselme hızı dengelendi (Skor arttıkça aşırı delirip buga sokmuyor)
-    let waterSpeed = 0.12 + Math.min(score * 0.005, 0.4);
-    waterLevel += waterSpeed;
+    // --- KESİN ÇÖZÜM: GERÇEK SINIRSIZ SU MEKANİĞİ ---
+    // Su artık skora göre delirmek yerine, Wilson'ın yüksekliğini (wilson.y) alttan takip eder.
+    // Sen ne kadar yükselirsen su da o kadar yükselir, geride kalırsan seni sıkıştırır ama asla seni geçemez!
+    let targetWaterLevel = wilson.y + 160; 
+    waterLevel += (targetWaterLevel - waterLevel) * 0.035;
 
-    // Wilson takibi
+    // Wilson Dikey Fizik ve Zıplama Güncellemesi
     if (wilson.jumpVelocity !== 0 || wilson.jumpOffset < 0) {
         wilson.jumpVelocity += 0.45;
         wilson.jumpOffset += wilson.jumpVelocity;
         if (wilson.jumpOffset >= 0) {
             wilson.jumpOffset = 0;
             wilson.jumpVelocity = 0;
+            wilson.canDoubleJump = true; // Yere basınca çift zıplama sıfırlanır
         }
     }
     wilson.y += (wilson.targetY - wilson.y) * 0.25;
     
-    // BUG FIX (Sınırsız Skor): Kamera takibini Wilson'ın net oturduğu yere kilitledik
-    // Böylece ani zıplamalarda kamera sapıtmıyor ve oyun sonsuza kadar düzgün akıyor.
+    // Kamera Takibi
     let targetCamY = wilson.y - height * 0.65;
     cameraY += (targetCamY - cameraY) * 0.1;
 
+    // Parçacıklar ve Yağmur
     fallingPieces.forEach(p => { p.vy += p.gravity; p.y += p.vy; });
-    fallingPieces = fallingPieces.filter(p => p.y < height + cameraY + 100);
     
     rainDrops.forEach(d => {
         d.y += d.s;
         if(d.y > height) { d.y = -20; d.x = Math.random() * width; }
     });
 
+    // Altın Toplama Kontrolü
+    let wRealX = wilson.x + (depth3D * 0.3);
+    let wRealY = wilson.y + wilson.jumpOffset;
+    gameCoins.forEach(c => {
+        if (!c.collected) {
+            c.pulse += 0.1;
+            // Mesafe kontrolü (Wilson altına yakınsa topla)
+            let dist = Math.hypot((c.x) - (wRealX + wilson.size/2), (c.y) - (wRealY + wilson.size/2));
+            if (dist < wilson.size) {
+                c.collected = true;
+                coins++;
+                coinText.innerText = "🪙 ALTIN: " + coins;
+            }
+        }
+    });
+    gameCoins = gameCoins.filter(c => !c.collected && c.y > cameraY - 100);
+
     if (perfectFeedback.opacity > 0) perfectFeedback.opacity -= 0.03;
 
-    // Ölüm kontrolü (Wilson su seviyesinin altında kalırsa)
-    if (wilson.y + wilson.size > height + cameraY - waterLevel) gameOver();
+    // Ölüm Şartı: Wilson kameraya göre suyun altında kalırsa
+    if (wilson.y + wilson.size > waterLevel) gameOver();
 
     waveTime += 0.05;
     if (shakeTime > 0) shakeTime--;
@@ -286,29 +352,33 @@ function draw() {
         ctx.translate((Math.random() - 0.5) * shakeIntensity, (Math.random() - 0.5) * shakeIntensity);
     }
 
-    // Arka Plan
+    // Arka Plan Gradı
     let grad = ctx.createLinearGradient(0, 0, 0, height);
-    grad.addColorStop(0, "#010712"); grad.addColorStop(1, "#082954");
+    grad.addColorStop(0, "#010712"); grad.addColorStop(1, "#0a2240");
     ctx.fillStyle = grad; ctx.fillRect(0, 0, width, height);
 
-    // Yağmur
-    ctx.strokeStyle = "rgba(174, 194, 224, 0.22)";
-    ctx.lineWidth = 1.5;
+    // Yağmur Çizimi
+    ctx.strokeStyle = "rgba(174, 194, 224, 0.2)";
+    ctx.lineWidth = 1.2;
     rainDrops.forEach(d => {
-        ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 1, d.y + d.l); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 0.5, d.y + d.l); ctx.stroke();
     });
 
-    // Kamera Alanı (Dünya koordinatları)
+    // Kamera Translizasyonu (Dünya Alanı)
     ctx.save();
     ctx.translate(0, -cameraY);
 
-    // --- 2.5D Hacimli Blok Çizim Fonksiyonu ---
+    // --- 2.5D DOKULU SPRITE / RENKLİ BLOK ÇİZİCİ ---
     function draw3DBlock(b, mainColor, topColor, sideColor) {
-        // 1. ÖN YÜZEY (Ana Dikdörtgen)
-        ctx.fillStyle = mainColor;
-        ctx.fillRect(b.x, b.y, b.width, blockHeight);
+        // Eğer sprite yüklenmişse ön yüzeye resmi giydirir, yüklenmemişse rengi basar
+        if (assets.block.complete && assets.block.naturalWidth !== 0) {
+            ctx.drawImage(assets.block, b.x, b.y, b.width, blockHeight);
+        } else {
+            ctx.fillStyle = mainColor;
+            ctx.fillRect(b.x, b.y, b.width, blockHeight);
+        }
         
-        // 2. ÜST YÜZEY (Perspektif Çatı/Kapak)
+        // ÜST PERSPEKTİF YÜZEY
         ctx.fillStyle = topColor;
         ctx.beginPath();
         ctx.moveTo(b.x, b.y);
@@ -318,7 +388,7 @@ function draw() {
         ctx.closePath();
         ctx.fill();
 
-        // 3. YAN YÜZEY (Sağ Duvar)
+        // SAĞ YAN PERSPEKTİF YÜZEY
         ctx.fillStyle = sideColor;
         ctx.beginPath();
         ctx.moveTo(b.x + b.width, b.y);
@@ -328,28 +398,44 @@ function draw() {
         ctx.closePath();
         ctx.fill();
 
-        // Çizgisel hatlar (Netlik için hafif kontur)
-        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        // 2.5D Çizgisel Neon Hat Konturu (Çok daha şık dursun diye)
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
         ctx.lineWidth = 1;
-        ctx.strokeRect(b.x, b.y, b.width, blockHeight);
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x + depth3D, b.y - depth3D);
+        ctx.lineTo(b.x + b.width + depth3D, b.y - depth3D);
+        ctx.lineTo(b.x + b.width, b.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.moveTo(b.x + b.width + depth3D, b.y - depth3D);
+        ctx.lineTo(b.x + b.width + depth3D, b.y - depth3D + blockHeight);
+        ctx.lineTo(b.x + b.width, b.y + blockHeight);
+        ctx.stroke();
     }
 
-    // Blokları 2.5D Paletlerle Çiz
+    // Sabitlenmiş Eski Blok kuleleri
     blocks.forEach((b, i) => {
-        if (i % 2 === 0) {
-            draw3DBlock(b, "#d35400", "#e67e22", "#b04500"); // Turuncu tonları
-        } else {
-            draw3DBlock(b, "#c0392b", "#e74c3c", "#962d22"); // Kırmızı tonları
-        }
+        if (i % 2 === 0) draw3DBlock(b, "#c0392b", "#e74c3c", "#962d22");
+        else draw3DBlock(b, "#d35400", "#e67e22", "#b04500");
     });
 
-    // Aktif Hareket Eden Blok (Mavi 2.5D)
+    // Aktif Oynanan ve Düşen Parçalar
     draw3DBlock(currentBlock, "#0066ff", "#00d2ff", "#004db3");
-    
-    // Düşen Parçalar (Gri 2.5D)
     fallingPieces.forEach(p => draw3DBlock(p, "#7f8c8d", "#95a5a6", "#626d6d"));
 
-    // Wilson Çizimi (Derinlik algısı için bloğun birazcık üst yüzeyine basıyor gibi konumlandırdık)
+    // ALTINLARI ÇİZME (YENİ)
+    gameCoins.forEach(c => {
+        let sizePulse = 7 + Math.sin(c.pulse) * 1.5;
+        ctx.fillStyle = "#ffd700";
+        ctx.shadowColor = "#ffd700";
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(c.x + (depth3D*0.3), c.y - (depth3D*0.3), sizePulse, 0, Math.PI*2);
+        ctx.fill();
+        ctx.shadowBlur = 0; // Gölgeyi sıfırla ki diğer çizimler parlamasın
+    });
+
+    // WILSON ÇİZİMİ (Sprite ve Emoji Yedeği Dahil)
     let currentWilsonY = wilson.y + wilson.jumpOffset - (depth3D * 0.3);
     let currentWilsonX = wilson.x + (depth3D * 0.3);
 
@@ -357,42 +443,38 @@ function draw() {
         ctx.drawImage(assets.wilson, currentWilsonX, currentWilsonY, wilson.size, wilson.size);
     } else {
         ctx.font = `${wilson.size}px sans-serif`;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
+        ctx.textAlign = "left"; ctx.textBaseline = "top";
         ctx.fillText("🐔", currentWilsonX, currentWilsonY);
     }
 
-    // Mükemmel Metni Feedback
+    // Geri Bildirim Metinleri (Mükemmel / Çift Zıplama)
     if (perfectFeedback.opacity > 0) {
         ctx.fillStyle = `rgba(255, 206, 84, ${perfectFeedback.opacity})`;
-        ctx.font = "bold 16px sans-serif";
-        ctx.textAlign = "center";
+        ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center";
         ctx.fillText(perfectFeedback.text, perfectFeedback.x + depth3D, perfectFeedback.y - depth3D);
     }
 
-    // 2.5D UYUMLU FIRTINALI SU KATMANI
-    let waterTopY = height + cameraY - waterLevel;
-    ctx.fillStyle = "rgba(0, 70, 190, 0.7)";
-    
+    // DINAMIK SINÜS DALGALI SU KATMANI
+    ctx.fillStyle = "rgba(0, 80, 200, 0.65)";
     ctx.beginPath();
-    ctx.moveTo(-10, waterTopY);
+    ctx.moveTo(-10, waterLevel);
     for (let x = 0; x <= width + 20; x += 15) {
         let waveY = Math.sin(x * 0.05 + waveTime) * 6;
-        ctx.lineTo(x, waterTopY + waveY);
+        ctx.lineTo(x, waterLevel + waveY);
     }
-    ctx.lineTo(width + 10, height + cameraY + 1000);
-    ctx.lineTo(-10, height + cameraY + 1000);
+    ctx.lineTo(width + 10, waterLevel + 2000);
+    ctx.lineTo(-10, waterLevel + 2000);
     ctx.closePath();
     ctx.fill();
     
-    // Su Yüzey Efekti
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    // Köpüklü Dalga Çizgisi
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(-10, waterTopY);
+    ctx.moveTo(-10, waterLevel);
     for (let x = 0; x <= width + 20; x += 15) {
         let waveY = Math.sin(x * 0.05 + waveTime) * 6;
-        ctx.lineTo(x, waterTopY + waveY);
+        ctx.lineTo(x, waterLevel + waveY);
     }
     ctx.stroke();
 
@@ -405,9 +487,10 @@ function gameLoop() {
     if (gameRunning) requestAnimationFrame(gameLoop);
 }
 
+// pointerdown etkileşimi tek bir fonksiyona bağlandı
 canvas.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    if (gameRunning) placeBlock();
+    handleInteraction();
 });
 
 window.onload = resize;
